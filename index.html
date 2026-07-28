@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Godchair // System Interface</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        .system-panel {
+            background: linear-gradient(135deg, rgba(3, 7, 18, 0.95) 0%, rgba(10, 25, 47, 0.9) 100%);
+            border: 1px solid #00f0ff;
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.15), inset 0 0 15px rgba(0, 240, 255, 0.05);
+        }
+        .system-button {
+            background: rgba(0, 240, 255, 0.1);
+            border: 1px solid #00f0ff;
+            transition: all 0.2s ease;
+        }
+        .system-button:hover {
+            background: rgba(0, 240, 255, 0.3);
+            box-shadow: 0 0 10px #00f0ff;
+        }
+    </style>
+</head>
+<body class="bg-black text-cyan-300 min-h-screen flex flex-col font-mono">
+
+    <!-- System Header -->
+    <header class="p-4 system-panel border-b border-cyan-500 flex justify-between items-center">
+        <h1 class="text-xl font-bold tracking-widest text-cyan-400">[ SYSTEM: GODCHAIR STREAM ]</h1>
+        <div class="flex gap-2">
+            <input type="text" id="searchQuery" placeholder="Search quest/anime..." class="bg-slate-950 border border-cyan-700 px-3 py-1 rounded text-sm text-cyan-200 focus:outline-none focus:border-cyan-400">
+            <button onclick="searchAnime()" class="system-button px-4 py-1 rounded text-sm font-semibold text-cyan-300">SEARCH</button>
+        </div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="flex-1 p-6 grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-7xl mx-auto w-full">
+        
+        <!-- Video Player & Status -->
+        <div class="lg:col-span-2 flex flex-col gap-4">
+            <div class="aspect-video system-panel rounded-lg overflow-hidden relative shadow-2xl">
+                <video id="videoPlayer" controls class="w-full h-full"></video>
+            </div>
+            <div class="flex justify-between items-center system-panel p-3 rounded">
+                <div id="nowPlaying" class="text-sm text-cyan-400">[Status: Waiting for target selection]</div>
+                <button id="saveBtn" onclick="saveCurrentAnime()" class="system-button px-3 py-1 rounded text-xs hidden">[ + SAVE TO INVENTORY ]</button>
+            </div>
+            
+            <!-- Episodes -->
+            <div class="system-panel p-4 rounded-lg h-44 overflow-y-auto">
+                <h2 class="text-xs font-bold text-cyan-500 mb-2 tracking-wider uppercase">[ Episodes ]</h2>
+                <div id="episodeList" class="grid grid-cols-6 gap-2"></div>
+            </div>
+        </div>
+
+        <!-- Sidebar Panels -->
+        <div class="flex flex-col gap-4">
+            <!-- Search / Results -->
+            <div class="system-panel p-4 rounded-lg h-44 overflow-y-auto">
+                <h2 class="text-xs font-bold text-cyan-500 mb-2 tracking-wider uppercase">[ Search Results ]</h2>
+                <div id="resultsList" class="flex flex-col gap-2"></div>
+            </div>
+
+            <!-- Saved List (Inventory) -->
+            <div class="system-panel p-4 rounded-lg h-44 overflow-y-auto">
+                <h2 class="text-xs font-bold text-cyan-500 mb-2 tracking-wider uppercase">[ Saved Quests (Inventory) ]</h2>
+                <div id="savedList" class="flex flex-col gap-2 text-xs"></div>
+            </div>
+
+            <!-- Watch History -->
+            <div class="system-panel p-4 rounded-lg h-44 overflow-y-auto">
+                <h2 class="text-xs font-bold text-cyan-500 mb-2 tracking-wider uppercase">[ Cross-Device History ]</h2>
+                <div id="historyList" class="flex flex-col gap-2 text-xs"></div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        const API_BASE = "http://100.89.97.87:8000";
+        let currentAnimeId = "";
+        let currentAnimeTitle = "";
+        let currentAnimeImage = "";
+
+        async function searchAnime() {
+            const query = document.getElementById('searchQuery').value;
+            if (!query) return;
+            const res = await fetch(`${API_BASE}/search?query=${encodeURIComponent(query)}`);
+            const data = await res.json();
+            const listEl = document.getElementById('resultsList');
+            listEl.innerHTML = '';
+            (data.results || data).forEach(item => {
+                const title = item.title?.english || item.title?.romaji || item.title;
+                const div = document.createElement('div');
+                div.className = "p-2 system-button rounded cursor-pointer text-xs truncate text-cyan-200";
+                div.innerText = title;
+                div.onclick = () => selectAnime(item.id, title, item.image || "");
+                listEl.appendChild(div);
+            });
+        }
+
+        async function selectAnime(animeId, title, image) {
+            currentAnimeId = animeId;
+            currentAnimeTitle = title;
+            currentAnimeImage = image;
+            document.getElementById('saveBtn').classList.remove('hidden');
+            loadEpisodes(animeId);
+        }
+
+        async function saveCurrentAnime() {
+            await fetch(`${API_BASE}/saved/add?anime_id=${currentAnimeId}&title=${encodeURIComponent(currentAnimeTitle)}&image=${encodeURIComponent(currentAnimeImage)}`, {
+                method: 'POST'
+            });
+            loadSavedList();
+        }
+
+        async function loadSavedList() {
+            try {
+                const res = await fetch(`${API_BASE}/saved`);
+                const items = await res.json();
+                const savedEl = document.getElementById('savedList');
+                savedEl.innerHTML = '';
+                items.forEach(item => {
+                    const div = document.createElement('div');
+                    div.className = "p-1.5 bg-slate-900 border border-cyan-900 rounded truncate text-cyan-300 cursor-pointer hover:border-cyan-400";
+                    div.innerText = item.title;
+                    div.onclick = () => selectAnime(item.anime_id, item.title, item.image);
+                    savedEl.appendChild(div);
+                });
+            } catch (err) {
+                console.log("Saved list error", err);
+            }
+        }
+
+        async function loadEpisodes(animeId) {
+            const res = await fetch(`${API_BASE}/episodes/${animeId}`);
+            const data = await res.json();
+            const providerKey = Object.keys(data.providers || {})[0];
+            const episodesObj = data.providers?.[providerKey]?.episodes || data.episodes;
+            const items = episodesObj?.sub || episodesObj || data.results || data;
+            const epContainer = document.getElementById('episodeList');
+            epContainer.innerHTML = '';
+            items.forEach((ep, index) => {
+                const epNum = ep.number || index + 1;
+                const btn = document.createElement('button');
+                btn.className = "p-2 system-button rounded text-xs font-medium text-cyan-300 text-center";
+                btn.innerText = epNum;
+                btn.onclick = () => loadStream(ep.id, epNum);
+                epContainer.appendChild(btn);
+            });
+        }
+
+        async function loadStream(episodeId, epNum) {
+            document.getElementById('nowPlaying').innerText = `[Status: Loading Episode ${epNum}...]`;
+            
+            await fetch(`${API_BASE}/history/save?anime_id=${currentAnimeId}&episode_id=${encodeURIComponent(episodeId)}&episode_num=${epNum}&title=${encodeURIComponent(currentAnimeTitle)}`, {
+                method: 'POST'
+            });
+            loadHistory();
+
+            const res = await fetch(`${API_BASE}/sources?episodeId=${encodeURIComponent(episodeId)}&provider=miruro`);
+            const data = await res.json();
+            const sources = data.sources || data.streams || [];
+            if (sources.length === 0) {
+                document.getElementById('nowPlaying').innerText = `[Error: No stream source found]`;
+                return;
+            }
+
+            const video = document.getElementById('videoPlayer');
+            const url = sources[0].url;
+            document.getElementById('nowPlaying').innerText = `[Playing: ${currentAnimeTitle} - Ep ${epNum}]`;
+
+            if (Hls.isSupported() && url.includes('.m3u8')) {
+                const hls = new Hls();
+                hls.loadSource(url);
+                hls.attachMedia(video);
+                hls.on(Hls.Events.MANIFEST_PARSED, () => video.play());
+            } else {
+                video.src = url;
+                video.play();
+            }
+        }
+
+        async function loadHistory() {
+            try {
+                const res = await fetch(`${API_BASE}/history`);
+                const history = await res.json();
+                const histEl = document.getElementById('historyList');
+                histEl.innerHTML = '';
+                history.forEach(h => {
+                    const div = document.createElement('div');
+                    div.className = "p-1.5 bg-slate-900 border border-cyan-900 rounded truncate text-cyan-300 cursor-pointer hover:border-cyan-400";
+                    div.innerText = `${h.title} - Ep ${h.episode_num}`;
+                    div.onclick = () => selectAnime(h.anime_id, h.title, "");
+                    histEl.appendChild(div);
+                });
+            } catch (err) {
+                console.log("History error", err);
+            }
+        }
+
+        loadSavedList();
+        loadHistory();
+    </script>
+</body>
+</html>
