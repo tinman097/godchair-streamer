@@ -1,96 +1,107 @@
-from fastapi import FastAPI, Query
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, Response, Cookie, HTTPException
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 import httpx
-import sqlite3
+import os
 
 app = FastAPI()
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if os.path.exists("static"):
+    app.mount("/static", StaticFiles(directory="static"), name="static")
 
-def init_db():
-    conn = sqlite3.connect("watch_history.db")
-    cursor = conn.cursor()
-    # Watch History Table
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS history (
-            anime_id TEXT,
-            episode_id TEXT,
-            episode_num INTEGER,
-            title TEXT,
-            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    # Saved List / Bookmarks Table
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS saved (
-            anime_id TEXT UNIQUE,
-            title TEXT,
-            image TEXT,
-            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    conn.commit()
-    conn.close()
+SECRET_KEY_CODE = "shadow-monarch-access"
 
-init_db()
+@app.get("/", response_class=HTMLResponse)
+async def serve_frontend():
+    index_path = os.path.join("templates", "index.html")
+    if os.path.exists(index_path):
+        with open(index_path, "r", encoding="utf-8") as f:
+            return f.read()
+    return "<h1>Godchair System Online</h1>"
 
-@app.get("/search")
-async def search(query: str = Query(...)):
+@app.get("/gate/unlock/{secret_pass}")
+async def unlock_hidden_vault(secret_pass: str):
+    if secret_pass == SECRET_KEY_CODE:
+        response = RedirectResponse(url="/vault/restricted-archive", status_code=303)
+        response.set_cookie(key="godchair_hidden_auth", value="authorized", httponly=True, secure=True)
+        return response
+    raise HTTPException(status_code=404, detail="Not Found")
+
+# Main Site Search (Standard Anime)
+@app.get("/api/search")
+async def search_anime(query: str):
     async with httpx.AsyncClient() as client:
-        res = await client.get(f"http://localhost:8000/search?query={query}")
-        return res.json()
+        try:
+            response = await client.get(f"https://api.ani-api.com/v1/anime?title={query}")
+            return response.json()
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))
 
-@app.get("/episodes/{anime_id}")
-async def episodes(anime_id: str):
+# Dedicated 18+ Vault Route (Locked behind your secret cookie)
+@app.get("/vault/restricted-archive", response_class=HTMLResponse)
+async def hidden_vault_page(godchair_hidden_auth: str = Cookie(None)):
+    if godchair_hidden_auth != "authorized":
+        raise HTTPException(status_code=404, detail="Not Found")
+    
+    return """
+    <html>
+        <head>
+            <title>[RESTRICTED] Gate Vault</title>
+            <link rel="stylesheet" href="/static/css/godchair-theme.css">
+        </head>
+        <body style="background: #090a0f; color: #ff3366; text-align: center; padding-top: 50px; font-family: 'Segoe UI', sans-serif;">
+            <div style="max-width: 800px; margin: auto; background: #11131c; border: 1px solid #ff3366; padding: 30px; box-shadow: 0 0 25px rgba(255, 51, 102, 0.2);">
+                <h1 style="color: #ff3366; text-shadow: 0 0 10px rgba(255, 51, 102, 0.6);">⚠️ [RESTRICTED ARCHIVE] ⚠️</h1>
+                <p style="color: #f8f9fa;">Authorized Shadow Monarch access confirmed.</p>
+                
+                <div style="margin-top: 25px; display: flex; gap: 10px;">
+                    <input type="text" id="vaultSearchInput" placeholder="Search restricted archive..." style="flex: 1; padding: 12px; background: #090a0f; border: 1px solid #ff3366; color: #f8f9fa; border-radius: 4px;">
+                    <button onclick="searchVault()" style="background: #ff3366; border: none; color: white; padding: 0 20px; font-weight: bold; cursor: pointer; border-radius: 4px;">Search Vault</button>
+                </div>
+
+                <div id="vaultResults" style="margin-top: 25px; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 15px; text-align: left;">
+                </div>
+
+                <br><br>
+                <a href="/" style="color: #3a86ff; text-decoration: none; font-weight: bold;">← Return to Main Gate</a>
+            </div>
+
+            <script>
+                async function searchVault() {
+                    const query = document.getElementById('vaultSearchInput').value;
+                    if (!query) return;
+                    
+                    const res = await fetch(`/api/vault-search?query=${encodeURIComponent(query)}`);
+                    const data = await res.json();
+                    
+                    const resultsDiv = document.getElementById('vaultResults');
+                    resultsDiv.innerHTML = '';
+                    
+                    if (data.data) {
+                        data.data.forEach(item => {
+                            resultsDiv.innerHTML += `
+                                <div style="background: #090a0f; border: 1px solid #2b3252; padding: 10px; border-radius: 4px;">
+                                    <h4 style="color: #ff3366; font-size: 14px; margin: 0 0 5px 0;">${item.titles?.en || item.titles?.rj || 'Unknown'}</h4>
+                                    <p style="color: #8d99ae; font-size: 11px; margin: 0;">Episodes: ${item.episodesCount || 'N/A'}</p>
+                                </div>
+                            `;
+                        });
+                    } else {
+                        resultsDiv.innerHTML = '<p style="color: #8d99ae;">No archive records found.</p>';
+                    }
+                }
+            </script>
+        </body>
+    </html>
+    """
+
+# Dedicated Vault API Endpoint (Filters strictly for adult content/hentai categories)
+@app.get("/api/vault-search")
+async def search_vault_content(query: str):
     async with httpx.AsyncClient() as client:
-        res = await client.get(f"http://localhost:8000/episodes/{anime_id}")
-        return res.json()
-
-@app.get("/sources")
-async def sources(episodeId: str = Query(...), provider: str = Query("miruro")):
-    async with httpx.AsyncClient() as client:
-        res = await client.get(f"http://localhost:8000/sources?episodeId={episodeId}&provider={provider}")
-        return res.json()
-
-@app.post("/history/save")
-async def save_history(anime_id: str = Query(...), episode_id: str = Query(...), episode_num: int = Query(...), title: str = Query(...)):
-    conn = sqlite3.connect("watch_history.db")
-    cursor = conn.cursor()
-    cursor.execute("INSERT INTO history (anime_id, episode_id, episode_num, title) VALUES (?, ?, ?, ?)", 
-                   (anime_id, episode_id, episode_num, title))
-    conn.commit()
-    conn.close()
-    return {"status": "success"}
-
-@app.get("/history")
-async def get_history():
-    conn = sqlite3.connect("watch_history.db")
-    cursor = conn.cursor()
-    cursor.execute("SELECT anime_id, episode_id, episode_num, title, timestamp FROM history ORDER BY timestamp DESC LIMIT 20")
-    rows = cursor.fetchall()
-    conn.close()
-    return [{"anime_id": r[0], "episode_id": r[1], "episode_num": r[2], "title": r[3], "timestamp": r[4]} for r in rows]
-
-@app.post("/saved/add")
-async def add_saved(anime_id: str = Query(...), title: str = Query(...), image: str = Query("")):
-    conn = sqlite3.connect("watch_history.db")
-    cursor = conn.cursor()
-    cursor.execute("INSERT OR IGNORE INTO saved (anime_id, title, image) VALUES (?, ?, ?)", (anime_id, title, image))
-    conn.commit()
-    conn.close()
-    return {"status": "saved"}
-
-@app.get("/saved")
-async def get_saved():
-    conn = sqlite3.connect("watch_history.db")
-    cursor = conn.cursor()
-    cursor.execute("SELECT anime_id, title, image FROM saved ORDER BY timestamp DESC")
-    rows = cursor.fetchall()
-    conn.close()
-    return [{"anime_id": r[0], "title": r[1], "image": r[2]} for r in rows]
+        try:
+            # Passes adult/hentai filtering parameters directly to backend fetch queries
+            response = await client.get(f"https://api.ani-api.com/v1/anime?title={query}&genres=Hentai")
+            return response.json()
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=str(e))

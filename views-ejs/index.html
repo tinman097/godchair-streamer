@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Godchair | System Streamer</title>
+    <!-- Solo Leveling Theme Stylesheet -->
+    <link rel="stylesheet" href="/static/css/godchair-theme.css">
+</head>
+<body>
+    <div style="max-width: 1000px; margin: 40px auto; padding: 20px;" class="system-container">
+        <header style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2b3252; padding-bottom: 20px;">
+            <h1 class="brand-title">⚡ Godchair System</h1>
+            <span style="color: #8d99ae; font-size: 14px;">Status: Online (API Streamer)</span>
+        </header>
+
+        <main style="margin-top: 30px;">
+            <h2>Quest: Search Anime</h2>
+            <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <input type="text" id="searchInput" placeholder="Enter anime title..." style="flex: 1; padding: 12px; background: #090a0f; border: 1px solid #2b3252; color: #f8f9fa; border-radius: 4px;">
+                <button onclick="searchAnime()" class="btn-primary" style="padding: 12px 24px; cursor: pointer; border-radius: 4px;">Search</button>
+            </div>
+
+            <div id="results" style="margin-top: 30px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px;">
+                <!-- Results populated dynamically -->
+            </div>
+        </main>
+    </div>
+
+    <script>
+        async function searchAnime() {
+            const query = document.getElementById('searchInput').value;
+            if (!query) return;
+            
+            const res = await fetch(`/api/search?query=${encodeURIComponent(query)}`);
+            const data = await res.json();
+            
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = '';
+            
+            if (data.data) {
+                data.data.forEach(anime => {
+                    resultsDiv.innerHTML += `
+                        <div class="card" style="padding: 15px; border-radius: 4px;">
+                            <h3 style="font-size: 16px; margin-top: 0;">${anime.titles?.en || anime.titles?.rj || 'Unknown Title'}</h3>
+                            <p style="color: #8d99ae; font-size: 12px;">Episodes: ${anime.episodesCount || 'N/A'}</p>
+                        </div>
+                    `;
+                });
+            } else {
+                resultsDiv.innerHTML = '<p>No gate data found.</p>';
+            }
+        }
+    </script>
+</body>
+</html>

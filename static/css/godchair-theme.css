@@ -1,0 +1,50 @@
+:root {
+  --bg-color: #090a0f;
+  --panel-bg: #11131c;
+  --border-color: #2b3252;
+  --accent-glow: #3a86ff;
+  --accent-purple: #7b2cbf;
+  --text-main: #f8f9fa;
+  --text-muted: #8d99ae;
+}
+
+body {
+  background-color: var(--bg-color);
+  color: var(--text-main);
+  font-family: 'Segoe UI', Roboto, Helvetica, sans-serif;
+  margin: 0;
+  padding: 0;
+}
+
+/* Solo Leveling System Window Style */
+.system-container, .card, nav, .player-container, .navbar {
+  background: var(--panel-bg) !important;
+  border: 1px solid var(--border-color) !important;
+  box-shadow: 0 0 15px rgba(58, 134, 255, 0.15) !important;
+  border-radius: 4px !important;
+}
+
+h1, h2, h3, .brand-title, .logo-text {
+  color: var(--text-main) !important;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  text-shadow: 0 0 8px rgba(123, 44, 191, 0.6);
+}
+
+.btn-primary, button {
+  background: linear-gradient(135deg, var(--accent-purple), var(--accent-glow)) !important;
+  border: none !important;
+  color: white !important;
+  font-weight: bold;
+  text-transform: uppercase;
+  box-shadow: 0 0 10px rgba(58, 134, 255, 0.4);
+  transition: all 0.3s ease;
+}
+
+.btn-primary:hover {
+  box-shadow: 0 0 20px rgba(123, 44, 191, 0.8);
+}
+
+a {
+  color: var(--accent-glow);
+}
