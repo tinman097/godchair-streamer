@@ -167,6 +167,11 @@ button { font: inherit; }
     background: radial-gradient(circle at 88% 12%, var(--tile-accent, var(--accent)), transparent 62%);
 }
 .category-tile:hover { transform: translateY(-3px); border-color: var(--tile-accent, var(--accent)); box-shadow: 0 16px 34px rgba(0,0,0,.5); }
+.category-tile.active {
+    border-color: var(--tile-accent, var(--accent));
+    box-shadow: inset 0 0 0 1px var(--tile-accent, var(--accent));
+}
+.category-tile.active::before { opacity: .3; }
 .category-anime { --tile-accent: var(--accent-2); }
 .category-movie { --tile-accent: #ffd166; }
 .category-tv { --tile-accent: #a78bfa; }

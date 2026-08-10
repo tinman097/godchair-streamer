@@ -54,20 +54,25 @@ const CATEGORIES = [
     { type: "tv", label: "TV Shows", blurb: "Series, seasons and episode guides", icon: "📺" },
 ];
 
-export function categoryTilesHtml() {
+export function categoryTilesHtml(active = "all") {
+    const tiles = CATEGORIES.map(
+        (category) => `
+        <a class="category-tile category-${category.type}${active === category.type ? " active" : ""}"
+           href="${active === category.type ? "/" : `/?type=${category.type}`}" data-link
+           aria-current="${active === category.type ? "true" : "false"}">
+            <span class="category-icon">${category.icon}</span>
+            <span class="category-label">${category.label}</span>
+            <span class="category-blurb">${escapeHtml(category.blurb)}</span>
+        </a>`
+    ).join("");
+
     return `
         <section class="section">
-            <div class="section-head"><h2>Browse by category</h2></div>
-            <div class="category-tiles">
-                ${CATEGORIES.map(
-                    (category) => `
-                    <a class="category-tile category-${category.type}" href="/category/${category.type}" data-link>
-                        <span class="category-icon">${category.icon}</span>
-                        <span class="category-label">${category.label}</span>
-                        <span class="category-blurb">${escapeHtml(category.blurb)}</span>
-                    </a>`
-                ).join("")}
+            <div class="section-head">
+                <h2>${active === "all" ? "Browse by category" : "Switch category"}</h2>
+                ${active === "all" ? "" : '<a class="row-more" href="/" data-link>Show everything</a>'}
             </div>
+            <div class="category-tiles">${tiles}</div>
         </section>`;
 }
 

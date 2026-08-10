@@ -169,25 +169,77 @@ function startHero(root) {
     heroTimer = setInterval(() => show((current + 1) % slides.length), 8000);
 }
 
-async function renderHome() {
+async function renderHome(params) {
     setActiveNav("home");
+    const type = CATEGORY_COPY[params.get("type")] ? params.get("type") : "all";
+    const q = (params.get("q") || "").trim();
+
     view.innerHTML = `<div class="skeleton" style="height:420px;border-radius:18px;margin:18px 0"></div>${skeletonRows(3)}`;
     try {
-        const [spotlight, rows] = await Promise.all([api.spotlight(), api.home()]);
+        const spotlightPromise = type === "all" ? api.spotlight() : null;
+        const rows = type === "all" ? await api.home() : await api.rows(type);
+        const spotlight = spotlightPromise ? await spotlightPromise : (rows[0]?.items || []).slice(0, 6);
         const continueRow = store.continueWatching();
         const watchlist = store.watchlist();
+
         view.innerHTML =
             heroHtml(spotlight.slice(0, 6)) +
-            categoryTilesHtml() +
+            categoryTilesHtml(type) +
+            (type === "all" ? "" : categoryToolbarHtml(type, q)) +
             (continueRow.length
                 ? rowHtml({ key: "continue", title: "Continue Watching", items: continueRow.map(toCard) })
                 : "") +
             (watchlist.length ? rowHtml({ key: "mylist", title: "My List", items: watchlist }) : "") +
-            rows.map(rowHtml).join("");
+            `<div id="homeRows">${rows.map(rowHtml).join("")}</div>`;
+
         startHero(view);
         bindRowNav(view);
+        if (type !== "all") bindCategoryToolbar(type, q);
     } catch (error) {
-        view.innerHTML = errorHtml(`Could not load the catalog: ${error.message}`);
+        const failed = CATEGORY_COPY[type]?.title || "the catalog";
+        view.innerHTML =
+            categoryTilesHtml(type) +
+            (/TMDB_API_KEY/.test(error.message)
+                ? `<div class="notice">${failed} need a free TMDB API key. Set <code>TMDB_API_KEY</code> in your environment and restart the server.</div>`
+                : errorHtml(`Could not load ${failed}: ${error.message}`));
+    }
+}
+
+function categoryToolbarHtml(type, q) {
+    const copy = CATEGORY_COPY[type];
+    return `
+        <section class="category-header">
+            <h1>${copy.title}</h1>
+            <p>${escapeHtml(copy.blurb)}</p>
+            <form class="category-search" id="categorySearch">
+                <input type="search" name="q" value="${escapeHtml(q)}" placeholder="Search ${copy.title.toLowerCase()}…"
+                       aria-label="Search ${copy.title}">
+                <button class="btn btn-primary" type="submit">Search</button>
+                ${q ? `<a class="btn btn-ghost" href="/?type=${type}" data-link>Clear</a>` : ""}
+            </form>
+            <div class="category-links">
+                <a class="btn btn-ghost" href="/browse?type=${type}" data-link>Browse all with filters →</a>
+            </div>
+        </section>`;
+}
+
+async function bindCategoryToolbar(type, q) {
+    view.querySelector("#categorySearch").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const value = new FormData(event.currentTarget).get("q").toString().trim();
+        navigate(value ? `/?type=${type}&q=${encodeURIComponent(value)}` : `/?type=${type}`);
+    });
+
+    if (!q) return;
+    const rowsHost = view.querySelector("#homeRows");
+    rowsHost.innerHTML = skeletonRows(1);
+    try {
+        const items = await api.search(q, type);
+        rowsHost.innerHTML = `<section class="section">
+            <div class="section-head"><h2>${CATEGORY_COPY[type].title} matching “${escapeHtml(q)}”</h2></div>
+            ${gridHtml(items)}</section>`;
+    } catch (error) {
+        rowsHost.innerHTML = errorHtml(error.message);
     }
 }
 
@@ -207,52 +259,6 @@ const CATEGORY_COPY = {
     movie: { title: "Movies", blurb: "Blockbusters, indies and everything currently in cinemas." },
     tv: { title: "TV Shows", blurb: "Series with full season and episode guides." },
 };
-
-async function renderCategory(type, params) {
-    setActiveNav(type);
-    const q = (params.get("q") || "").trim();
-    const copy = CATEGORY_COPY[type];
-
-    view.innerHTML = `
-        <section class="category-header">
-            <h1>${copy.title}</h1>
-            <p>${escapeHtml(copy.blurb)}</p>
-            <form class="category-search" id="categorySearch">
-                <input type="search" name="q" value="${escapeHtml(q)}" placeholder="Search ${copy.title.toLowerCase()}…"
-                       aria-label="Search ${copy.title}">
-                <button class="btn btn-primary" type="submit">Search</button>
-                ${q ? `<a class="btn btn-ghost" href="/category/${type}" data-link>Clear</a>` : ""}
-            </form>
-            <div class="category-links">
-                <a class="btn btn-ghost" href="/browse?type=${type}" data-link>Browse all with filters →</a>
-            </div>
-        </section>
-        <div id="categoryBody">${skeletonRows(2)}</div>`;
-
-    view.querySelector("#categorySearch").addEventListener("submit", (event) => {
-        event.preventDefault();
-        const value = new FormData(event.currentTarget).get("q").toString().trim();
-        navigate(value ? `/category/${type}?q=${encodeURIComponent(value)}` : `/category/${type}`);
-    });
-
-    const body = view.querySelector("#categoryBody");
-    try {
-        if (q) {
-            const items = await api.search(q, type);
-            body.innerHTML = `<section class="section">
-                <div class="section-head"><h2>${copy.title} matching “${escapeHtml(q)}”</h2></div>
-                ${gridHtml(items)}</section>`;
-            return;
-        }
-        const rows = await api.rows(type);
-        body.innerHTML = rows.map(rowHtml).join("");
-        bindRowNav(view);
-    } catch (error) {
-        body.innerHTML = /TMDB_API_KEY/.test(error.message)
-            ? `<div class="notice">${copy.title} need a free TMDB API key. Set <code>TMDB_API_KEY</code> in your environment and restart the server.</div>`
-            : errorHtml(error.message);
-    }
-}
 
 async function renderBrowse(params) {
     const type = params.get("type") || "anime";
@@ -548,11 +554,12 @@ function render() {
     const categoryMatch = pathname.match(/^\/category\/(anime|movie|tv)$/);
 
     if (detailMatch) return renderDetail(detailMatch[1], detailMatch[2]);
-    if (categoryMatch) return renderCategory(categoryMatch[1], params);
+    // Categories live on the home page; keep old /category/<type> links working.
+    if (categoryMatch) return navigate(`/?type=${categoryMatch[1]}${search.replace(/^\?/, "&")}`, true);
     if (pathname === "/browse") return renderBrowse(params);
     if (pathname === "/search") return renderSearch(params);
     if (pathname === "/watchlist") return renderWatchlist();
-    return renderHome();
+    return renderHome(params);
 }
 
 api.health()
