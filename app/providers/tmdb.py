@@ -118,6 +118,8 @@ async def get_detail(media_type: str, tmdb_id: int, region: str = "US") -> Media
         for season in payload.get("seasons", [])
         if season.get("episode_count")
     ]
+    # Season 0 holds specials; keep it last so the show opens on Season 1.
+    seasons.sort(key=lambda season: (season.number == 0, season.number))
     recommendations = [
         to_card(item, item.get("media_type") or media_type)
         for item in ((payload.get("recommendations") or {}).get("results") or [])[:12]
