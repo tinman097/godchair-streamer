@@ -124,6 +124,26 @@ def test_tv_seasons_and_episodes(client, monkeypatch):
     assert episodes[0]["title"] == "Pilot"
 
 
+def test_type_rows_anime(client, monkeypatch):
+    async def fake_list_media(**_kwargs):
+        return [anime_card()]
+
+    monkeypatch.setattr(anilist, "list_media", fake_list_media)
+    rows = client.get("/api/rows", params={"type": "anime"}).json()
+    assert [row["key"] for row in rows] == ["trending", "season", "popular", "top"]
+
+
+def test_type_rows_movie_requires_tmdb_key(client, monkeypatch):
+    monkeypatch.setattr(catalog, "tmdb_enabled", lambda: False)
+    assert client.get("/api/rows", params={"type": "movie"}).status_code == 503
+
+
+def test_category_pages_serve_index(client):
+    for media_type in ("anime", "movie", "tv"):
+        assert client.get(f"/category/{media_type}").status_code == 200
+    assert client.get("/category/books").status_code == 404
+
+
 def test_vault_gate_disabled_by_default(client):
     assert client.get("/gate/unlock/shadow-monarch-access", follow_redirects=False).status_code == 404
     assert client.get("/api/session").json() == {"adult_unlocked": False}

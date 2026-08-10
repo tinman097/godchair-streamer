@@ -29,6 +29,13 @@ async def spa_page() -> str:
     return render("index.html")
 
 
+@router.get("/category/{media_type}", response_class=HTMLResponse)
+async def category_page(media_type: str) -> str:
+    if media_type not in {"anime", "movie", "tv"}:
+        raise HTTPException(status_code=404, detail="Unknown media type")
+    return render("index.html")
+
+
 @router.get("/title/{media_type}/{media_id}", response_class=HTMLResponse)
 async def title_page(media_type: str, media_id: str) -> str:
     return render("index.html")

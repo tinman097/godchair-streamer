@@ -27,6 +27,7 @@ const qs = (params) =>
 export const api = {
     health: () => request("/api/health"),
     home: () => request("/api/home"),
+    rows: (type) => request(`/api/rows?${qs({ type })}`),
     spotlight: () => request("/api/spotlight"),
     search: (q, type = "all", page = 1) => request(`/api/search?${qs({ q, type, page })}`),
     browse: (type, sort, genre, page = 1) => request(`/api/browse?${qs({ type, sort, genre, page })}`),

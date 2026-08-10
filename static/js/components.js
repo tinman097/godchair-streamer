@@ -48,6 +48,29 @@ export function rowHtml(row) {
         </section>`;
 }
 
+const CATEGORIES = [
+    { type: "anime", label: "Anime", blurb: "Seasonal simulcasts, classics and movies", icon: "⚔️" },
+    { type: "movie", label: "Movies", blurb: "Blockbusters, indies and everything new", icon: "🎬" },
+    { type: "tv", label: "TV Shows", blurb: "Series, seasons and episode guides", icon: "📺" },
+];
+
+export function categoryTilesHtml() {
+    return `
+        <section class="section">
+            <div class="section-head"><h2>Browse by category</h2></div>
+            <div class="category-tiles">
+                ${CATEGORIES.map(
+                    (category) => `
+                    <a class="category-tile category-${category.type}" href="/category/${category.type}" data-link>
+                        <span class="category-icon">${category.icon}</span>
+                        <span class="category-label">${category.label}</span>
+                        <span class="category-blurb">${escapeHtml(category.blurb)}</span>
+                    </a>`
+                ).join("")}
+            </div>
+        </section>`;
+}
+
 export function gridHtml(items) {
     if (!items.length) return emptyHtml("Nothing found", "Try a different title, type or filter.");
     return `<div class="grid">${items.map(cardHtml).join("")}</div>`;

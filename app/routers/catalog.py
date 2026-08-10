@@ -69,6 +69,46 @@ async def home() -> list[MediaRow]:
     return await cache.resolve("home", build)
 
 
+@router.get("/rows", response_model=list[MediaRow])
+async def type_rows(type: str = Query(pattern="^(anime|movie|tv)$")) -> list[MediaRow]:
+    """Rows scoped to a single media type, used by the per-type hub pages."""
+
+    async def build() -> list[MediaRow]:
+        if type == "anime":
+            season, year = current_season()
+            trending, seasonal, popular, top = await asyncio.gather(
+                _safe(anilist.list_media(sort=["TRENDING_DESC"], per_page=24)),
+                _safe(anilist.list_media(sort=["POPULARITY_DESC"], season=season, season_year=year, per_page=24)),
+                _safe(anilist.list_media(sort=["POPULARITY_DESC"], per_page=24)),
+                _safe(anilist.list_media(sort=["SCORE_DESC"], per_page=24)),
+            )
+            rows = [
+                MediaRow(key="trending", title="Trending Now", items=trending),
+                MediaRow(key="season", title=f"{season.title()} {year} Season", items=seasonal),
+                MediaRow(key="popular", title="Most Popular", items=popular),
+                MediaRow(key="top", title="Top Rated", items=top),
+            ]
+        else:
+            if not tmdb_enabled():
+                raise HTTPException(status_code=503, detail="TMDB_API_KEY is not configured")
+            label = "Movies" if type == "movie" else "Shows"
+            trending, popular, top, upcoming = await asyncio.gather(
+                _safe(tmdb.trending(type)),
+                _safe(tmdb.collection(type, "popular")),
+                _safe(tmdb.collection(type, "top_rated")),
+                _safe(tmdb.collection(type, "upcoming" if type == "movie" else "on_the_air")),
+            )
+            rows = [
+                MediaRow(key="trending", title="Trending Now", items=trending),
+                MediaRow(key="popular", title=f"Popular {label}", items=popular),
+                MediaRow(key="top", title=f"Top Rated {label}", items=top),
+                MediaRow(key="upcoming", title="Coming Soon" if type == "movie" else "Airing Now", items=upcoming),
+            ]
+        return [row for row in rows if row.items]
+
+    return await cache.resolve(f"rows:{type}", build)
+
+
 @router.get("/spotlight", response_model=list[MediaCard])
 async def spotlight() -> list[MediaCard]:
     async def build() -> list[MediaCard]:

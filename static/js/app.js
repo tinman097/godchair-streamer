@@ -3,6 +3,7 @@ import { store } from "./store.js";
 import {
     bindRowNav,
     cardHtml,
+    categoryTilesHtml,
     emptyHtml,
     errorHtml,
     escapeHtml,
@@ -177,6 +178,7 @@ async function renderHome() {
         const watchlist = store.watchlist();
         view.innerHTML =
             heroHtml(spotlight.slice(0, 6)) +
+            categoryTilesHtml() +
             (continueRow.length
                 ? rowHtml({ key: "continue", title: "Continue Watching", items: continueRow.map(toCard) })
                 : "") +
@@ -199,6 +201,58 @@ const toCard = (entry) => ({
     format: entry.format || null,
     episode_count: null,
 });
+
+const CATEGORY_COPY = {
+    anime: { title: "Anime", blurb: "Seasonal simulcasts, long-running classics and anime films." },
+    movie: { title: "Movies", blurb: "Blockbusters, indies and everything currently in cinemas." },
+    tv: { title: "TV Shows", blurb: "Series with full season and episode guides." },
+};
+
+async function renderCategory(type, params) {
+    setActiveNav(type);
+    const q = (params.get("q") || "").trim();
+    const copy = CATEGORY_COPY[type];
+
+    view.innerHTML = `
+        <section class="category-header">
+            <h1>${copy.title}</h1>
+            <p>${escapeHtml(copy.blurb)}</p>
+            <form class="category-search" id="categorySearch">
+                <input type="search" name="q" value="${escapeHtml(q)}" placeholder="Search ${copy.title.toLowerCase()}…"
+                       aria-label="Search ${copy.title}">
+                <button class="btn btn-primary" type="submit">Search</button>
+                ${q ? `<a class="btn btn-ghost" href="/category/${type}" data-link>Clear</a>` : ""}
+            </form>
+            <div class="category-links">
+                <a class="btn btn-ghost" href="/browse?type=${type}" data-link>Browse all with filters →</a>
+            </div>
+        </section>
+        <div id="categoryBody">${skeletonRows(2)}</div>`;
+
+    view.querySelector("#categorySearch").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const value = new FormData(event.currentTarget).get("q").toString().trim();
+        navigate(value ? `/category/${type}?q=${encodeURIComponent(value)}` : `/category/${type}`);
+    });
+
+    const body = view.querySelector("#categoryBody");
+    try {
+        if (q) {
+            const items = await api.search(q, type);
+            body.innerHTML = `<section class="section">
+                <div class="section-head"><h2>${copy.title} matching “${escapeHtml(q)}”</h2></div>
+                ${gridHtml(items)}</section>`;
+            return;
+        }
+        const rows = await api.rows(type);
+        body.innerHTML = rows.map(rowHtml).join("");
+        bindRowNav(view);
+    } catch (error) {
+        body.innerHTML = /TMDB_API_KEY/.test(error.message)
+            ? `<div class="notice">${copy.title} need a free TMDB API key. Set <code>TMDB_API_KEY</code> in your environment and restart the server.</div>`
+            : errorHtml(error.message);
+    }
+}
 
 async function renderBrowse(params) {
     const type = params.get("type") || "anime";
@@ -491,8 +545,10 @@ function render() {
     const { pathname, search } = window.location;
     const params = new URLSearchParams(search);
     const detailMatch = pathname.match(/^\/title\/(anime|movie|tv)\/(\d+)$/);
+    const categoryMatch = pathname.match(/^\/category\/(anime|movie|tv)$/);
 
     if (detailMatch) return renderDetail(detailMatch[1], detailMatch[2]);
+    if (categoryMatch) return renderCategory(categoryMatch[1], params);
     if (pathname === "/browse") return renderBrowse(params);
     if (pathname === "/search") return renderSearch(params);
     if (pathname === "/watchlist") return renderWatchlist();

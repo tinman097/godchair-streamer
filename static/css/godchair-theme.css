@@ -145,6 +145,52 @@ button { font: inherit; }
 .hero-dots button { width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 0; background: #3a4160; cursor: pointer; }
 .hero-dots button.active { background: var(--accent); width: 22px; border-radius: 999px; }
 
+/* ---------- Category tiles & hub ---------- */
+.category-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.category-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 26px 24px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: linear-gradient(135deg, var(--surface-2), var(--surface));
+    overflow: hidden;
+    transition: transform .15s, border-color .15s, box-shadow .15s;
+}
+.category-tile::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: .16;
+    background: radial-gradient(circle at 88% 12%, var(--tile-accent, var(--accent)), transparent 62%);
+}
+.category-tile:hover { transform: translateY(-3px); border-color: var(--tile-accent, var(--accent)); box-shadow: 0 16px 34px rgba(0,0,0,.5); }
+.category-anime { --tile-accent: var(--accent-2); }
+.category-movie { --tile-accent: #ffd166; }
+.category-tv { --tile-accent: #a78bfa; }
+.category-icon { position: relative; font-size: 26px; }
+.category-label { position: relative; font-size: 19px; font-weight: 800; letter-spacing: .5px; }
+.category-blurb { position: relative; font-size: 13px; color: var(--muted); }
+
+.category-header { padding: 34px 0 8px; border-bottom: 1px solid var(--border); }
+.category-header h1 { font-size: clamp(26px, 3vw, 38px); margin: 0 0 6px; }
+.category-header p { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+.category-search { display: flex; gap: 10px; flex-wrap: wrap; max-width: 620px; }
+.category-search input {
+    flex: 1;
+    min-width: 220px;
+    padding: 11px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    outline: none;
+}
+.category-search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(108,140,255,.18); }
+.category-links { margin-top: 14px; }
+
 /* ---------- Buttons ---------- */
 .btn {
     display: inline-flex; align-items: center; gap: 8px;
